@@ -40,9 +40,9 @@ if [ "$SRE_DEMO_MODE" = "1" ] || [ "$SRE_DEMO_MODE" = "true" ] || [ "$SRE_DEMO_M
     python -m sre_triage.demo_seed || echo "WARNING: demo_seed failed; continuing to UI" >&2
 fi
 
-echo "Starting Streamlit UI on 0.0.0.0:7860..."
+echo "Starting Streamlit UI on 0.0.0.0:${PORT:-7860}..."
 exec streamlit run src/sre_triage/ui.py \
-    --server.port=7860 \
+    --server.port="${PORT:-7860}" \
     --server.address=0.0.0.0 \
     --server.headless=true \
     --server.enableCORS=false \
