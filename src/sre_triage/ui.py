@@ -16,9 +16,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # allow `streamlit
 from sre_triage import adk_view, remediation  # noqa: E402
 from sre_triage.a2a_critic import agent_card  # noqa: E402
 from sre_triage.config import get_settings  # noqa: E402
+from sre_triage.demo_sandbox import DEMO_MODEL  # noqa: E402
 from sre_triage.faults import SCENARIOS, inject, reset  # noqa: E402
 from sre_triage.workflow import Triage  # noqa: E402
-from sre_triage.llm import SUGGESTED_MODELS, has_key  # noqa: E402
+from sre_triage.llm import SUGGESTED_MODELS, has_key, has_live_llm_key  # noqa: E402
 from sre_triage.tools import Window, health_scan  # noqa: E402
 
 ACTIVE = {"investigating", "remediating", "verifying"}
@@ -26,7 +27,8 @@ STATUS_ICON = {"investigating": "🔎", "awaiting_approval": "✋", "remediating
                "resolved": "✅", "not_recovered": "⚠️", "inconclusive": "❔", "rejected": "🚫",
                "diagnosed_no_action": "📝", "failed": "❌", "action_failed": "❌"}
 KIND_ICON = {"node": "▶", "agent": "🤖", "tool": "🔧", "thought": "💭", "finding": "📌", "plan": "🗺️", "report": "📄",
-             "critique": "🧐", "approval": "✋", "action": "🛠️", "result": "📊", "error": "❌", "validation": "↩️"}
+             "critique": "🧐", "a2a": "🔗", "approval": "✋", "action": "🛠️", "result": "📊", "error": "❌",
+             "validation": "↩️"}
 
 st.set_page_config(page_title="SRE Incident Triage", page_icon="🚨", layout="wide")
 
@@ -65,11 +67,28 @@ def graph_dot(events: list[dict], status: str) -> str:
 
 
 # ---------------------------------------------------------------------------- sidebar
+def mode_badge() -> None:
+    settings = get_settings()
+    if settings.demo_mode:
+        st.sidebar.info("Cloud Sandbox Mode · Live ADK + A2A (Simulated OTel)")
+        if not has_live_llm_key():
+            st.sidebar.caption(
+                "Deterministic `demo/scripted` ADK LLM active (no paid API key required). "
+                "Add `GOOGLE_API_KEY`, `GROQ_API_KEY`, or `OPENROUTER_API_KEY` to use live LiteLLM models."
+            )
+
+
 def sidebar() -> tuple[str, str]:
     settings = get_settings()
     st.sidebar.header("Settings")
-    options = [m for m in dict.fromkeys([settings.model, *settings.fallback_models, *SUGGESTED_MODELS]) if has_key(m)]
-    model = st.sidebar.selectbox("Model (LiteLLM)", options or [settings.model],
+    live_options = [m for m in dict.fromkeys([settings.model, *settings.fallback_models, *SUGGESTED_MODELS])
+                    if m != DEMO_MODEL and has_key(m)]
+    if settings.demo_mode:
+        options = (live_options + [DEMO_MODEL]) if has_live_llm_key() else [DEMO_MODEL]
+    else:
+        options = live_options or [settings.model]
+    model = st.sidebar.selectbox("Model (LiteLLM)", options,
+                                 format_func=lambda m: f"{m} (Cloud Sandbox)" if m == DEMO_MODEL else m,
                                  help="Rate-limited models fall back to SRE_FALLBACK_MODELS automatically.")
     mode = st.sidebar.radio("Mode", ["multi", "single"], format_func=lambda m: {
         "multi": "Multi-agent (coordinator + 3 specialists + critic)", "single": "Single agent (baseline)"}[m])
@@ -81,7 +100,10 @@ def sidebar() -> tuple[str, str]:
         reset(triage().backends)
         inject(SCENARIOS[scenario], triage().backends)
         st.session_state["injected"] = (scenario, time.time())
-        st.sidebar.success(f"Injected {scenario}. Wait ~90 s for symptoms.")
+        if settings.demo_mode:
+            st.sidebar.success(f"Injected {scenario} (instant in sandbox — click Investigate now!).")
+        else:
+            st.sidebar.success(f"Injected {scenario}. Wait ~90 s for symptoms.")
     if c2.button("Reset", width="stretch"):
         done = reset(triage().backends)
         st.session_state.pop("injected", None)
@@ -104,16 +126,22 @@ def health_panel() -> None:
              "errors (baseline → now)": f"{(h['baseline']['error_ratio'] or 0):.1%} → {(h['incident']['error_ratio'] or 0):.1%}",
              "alert": "; ".join(h["anomalies"]) or "–"} for s, h in scan.items()]
     alerts = [r for r in rows if r["alert"] != "–"]
-    st.markdown(f"**Live health** (last 2 min vs the 5 min before): "
+    label = "Simulated OTel health" if get_settings().demo_mode else "Live health"
+    st.markdown(f"**{label}** (last 2 min vs the 5 min before): "
                 f"{'🔴 ' + str(len(alerts)) + ' service(s) anomalous' if alerts else '🟢 all normal'}")
     st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch", height=250)
 
 
 def incidents_page() -> None:
     model, mode = sidebar()
+    settings = get_settings()
     st.title("🚨 SRE Incident Triage")
-    st.caption("A Google ADK workflow of LlmAgents investigates live OpenTelemetry Demo telemetry, "
-               "proposes a fix, and acts only after your approval.")
+    if settings.demo_mode:
+        st.caption("A real Google ADK workflow of LlmAgents investigates simulated OpenTelemetry Demo telemetry "
+                   "with live SQLite sessions, A2A Critic review, Pydantic validation, and human-in-the-loop approval.")
+    else:
+        st.caption("A Google ADK workflow of LlmAgents investigates live OpenTelemetry Demo telemetry, "
+                   "proposes a fix, and acts only after your approval.")
     health_panel()
     with st.form("new_case"):
         st.subheader("New investigation")
@@ -128,7 +156,10 @@ def incidents_page() -> None:
             st.session_state["case"] = case_id
     cases = triage().cases.list()
     if not cases:
-        st.info("No cases yet. Inject a fault in the sidebar, wait ~90 s, then start an investigation.")
+        if settings.demo_mode:
+            st.info("No cases yet. Inject a fault in the sidebar, then click Investigate.")
+        else:
+            st.info("No cases yet. Inject a fault in the sidebar, wait ~90 s, then start an investigation.")
         return
     ids = [c["id"] for c in cases]
     current = st.session_state.get("case")
@@ -274,12 +305,19 @@ def memory_page() -> None:
 
 def evaluation_page() -> None:
     st.title("📊 Evaluation")
+    settings = get_settings()
     st.caption("`uv run sre-triage eval` injects each scenario, investigates in both modes, approves the fix and scores it.")
-    path = get_settings().data_dir / "eval.json"
+    path = settings.data_dir / "eval.json"
     if not path.exists():
         st.info("No evaluation results yet.")
         return
-    results = json.loads(path.read_text())
+    results = json.loads(path.read_text(encoding="utf-8"))
+    if not results:
+        st.info("No evaluation results yet.")
+        return
+    if settings.demo_mode or any(DEMO_MODEL in (r.get("stats") or {}).get("models_used", {}) for r in results):
+        st.caption("ℹ️ Sandbox evaluation: executed through the real ADK workflow and `faults.score()` "
+                   "against simulated OTel telemetry using `demo/scripted`.")
     df = pd.DataFrame([{"scenario": r["scenario"], "mode": r["mode"], "correct": r["score"]["correct"],
                         "right service": r["score"]["service"], "right fix": r["score"]["remediation"],
                         "false alarm": r["score"]["false_alarm"], "outcome": r["status"],
@@ -376,6 +414,7 @@ def adk_page() -> None:
                           width="stretch")
 
 
+mode_badge()
 pages = [st.Page(incidents_page, title="Incidents", icon="🚨", default=True),
          st.Page(adk_page, title="Inside ADK", icon="🧩"),
          st.Page(memory_page, title="Memory", icon="🧠"),

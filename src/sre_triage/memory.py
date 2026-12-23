@@ -54,7 +54,7 @@ class Memory:
     async def seed(self) -> None:
         if self.all():
             return
-        for record in json.loads((PROJECT_ROOT / "seeds" / "incidents.json").read_text()):
+        for record in json.loads((PROJECT_ROOT / "seeds" / "incidents.json").read_text(encoding="utf-8")):
             await self.add(record, author="runbook")
 
     async def search(self, query: str, k: int = 3) -> list[dict[str, Any]]:

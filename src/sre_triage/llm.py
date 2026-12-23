@@ -36,9 +36,19 @@ SUGGESTED_MODELS = [
 ]
 
 
+DEMO_MODEL = "demo/scripted"
+
+
 def has_key(model: str) -> bool:
+    if model == DEMO_MODEL:
+        return True
     var = PROVIDER_KEYS.get(model.split("/", 1)[0])
     return var is None or bool(os.environ.get(var))
+
+
+def has_live_llm_key() -> bool:
+    """True when at least one real cloud LLM API key is configured in the environment."""
+    return any(bool(os.environ.get(var)) for var in (*PROVIDER_KEYS.values(), "GOOGLE_API_KEY"))
 
 
 _cooldown: dict[str, float] = {}  # model -> time it may be used again (shared by all agents in the process)
@@ -113,7 +123,14 @@ class FallbackLlm(BaseLlm):
         raise RuntimeError(f"no model available ({', '.join(self.names)}): {str(last)[:300]}")
 
 
-def make_model(settings: Settings, model: str | None = None) -> FallbackLlm:
+def make_model(settings: Settings, model: str | None = None) -> BaseLlm:
     primary = model or settings.model
+    if primary == DEMO_MODEL or (settings.demo_mode and not has_live_llm_key()):
+        from .demo_sandbox import DemoScriptedLlm
+
+        return DemoScriptedLlm()
     chain = [primary] + [m for m in settings.fallback_models if m != primary]
-    return FallbackLlm([m for m in chain if has_key(m)] or [primary], settings)
+    available = [m for m in chain if has_key(m)]
+    if not available and settings.demo_mode:
+        available = [m for m in SUGGESTED_MODELS if has_key(m)]
+    return FallbackLlm(available or [primary], settings)

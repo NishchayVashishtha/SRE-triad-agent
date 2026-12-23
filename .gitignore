@@ -7,3 +7,6 @@ data/
 infra/otel-demo/
 dist/
 *.egg-info/
+*.db
+*.sqlite
+*.sqlite3

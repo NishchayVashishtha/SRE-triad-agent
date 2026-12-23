@@ -41,10 +41,15 @@ class Settings(BaseModel):
     max_revisions: int = 1            # critic -> re-investigate loops
     verify_wait_seconds: float = 75   # settle time before checking recovery
     critic_a2a_url: str = ""          # e.g. http://127.0.0.1:8001 to use the Critic A2A service
+    demo_mode: bool = False           # simulated OTel/Docker sandbox + scripted LLM when no keys are set
 
     @property
     def flagd_file(self) -> Path:
         return self.demo_dir / "src" / "flagd" / "demo.flagd.json"
+
+
+def _truthy(value: str | None) -> bool:
+    return (value or "").strip().lower() in ("1", "true", "yes", "on")
 
 
 @lru_cache
@@ -61,6 +66,10 @@ def get_settings() -> Settings:
                        ("critic_a2a_url", "SRE_CRITIC_A2A_URL")):
         if env.get(var):
             values[field] = env[var]
+    if env.get("SRE_DEMO_MODE") is not None:
+        values["demo_mode"] = _truthy(env.get("SRE_DEMO_MODE"))
+    if values.get("demo_mode") and not env.get("SRE_VERIFY_WAIT_SECONDS"):
+        values["verify_wait_seconds"] = 1.5
     if env.get("SRE_FALLBACK_MODELS"):
         values["fallback_models"] = [m.strip() for m in env["SRE_FALLBACK_MODELS"].split(",") if m.strip()]
     settings = Settings(**values)

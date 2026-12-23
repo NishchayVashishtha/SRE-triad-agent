@@ -11,8 +11,9 @@ import time
 from pathlib import Path
 
 from .config import PROJECT_ROOT, get_settings
+from .demo_sandbox import DEMO_MODEL, make_backends
 from .faults import SCENARIOS, inject, reset, score
-from .llm import has_key
+from .llm import has_key, has_live_llm_key
 from .telemetry import Backends, Unavailable, read_flags
 from .tools import Window, health_scan
 
@@ -117,7 +118,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "ui":
         return subprocess.call([sys.executable, "-m", "streamlit", "run", str(Path(__file__).with_name("ui.py")),
                                 "--server.headless", "true", "--browser.gatherUsageStats", "false"])
-    backends = Backends(settings)
+    backends = make_backends(settings)
     if args.cmd == "doctor":
         return doctor(settings, backends)
     if args.cmd == "health":
@@ -236,13 +237,16 @@ def doctor(settings, backends: Backends) -> int:
     check("jaeger", lambda: f"{len(backends.jaeger.search('checkout', now - 120, now, limit=5))} recent checkout traces")
     check("opensearch", lambda: f"{backends.logs.search(now - 600, now, limit=1)['total']} warning+ logs in 10 min")
     check("docker", lambda: f"cart cpu limit {backends.docker.inspect('cart')['cpu_limit']}")
-    check("flagd file", lambda: f"{sum(1 for f in read_flags(settings.flagd_file).values() if f['variant'] != 'off')} flags on")
+    check("flagd file", lambda: f"{sum(1 for f in read_flags(backends.flagd_file).values() if f['variant'] != 'off')} flags on")
     if settings.critic_a2a_url:
         from .a2a_critic import agent_card
 
         check("critic A2A service", lambda: f"{agent_card(settings.critic_a2a_url)['name']} at {settings.critic_a2a_url}")
-    chain = [settings.model] + settings.fallback_models
-    check("model keys", lambda: ", ".join(f"{m}{'' if has_key(m) else ' (NO KEY)'}" for m in chain))
+    if settings.demo_mode and not has_live_llm_key():
+        check("model keys", lambda: f"{DEMO_MODEL} (Cloud Sandbox Mode; set a live API key to use FallbackLlm)")
+    else:
+        chain = [settings.model] + settings.fallback_models
+        check("model keys", lambda: ", ".join(f"{m}{'' if has_key(m) else ' (NO KEY)'}" for m in chain))
     return 0 if ok else 1
 
 

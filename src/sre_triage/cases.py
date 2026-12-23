@@ -26,11 +26,11 @@ class Cases:
     def _write(self, case_id: str, meta: dict) -> None:
         path = self.root / case_id / "case.json"
         tmp = path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(meta, indent=2, default=str))
+        tmp.write_text(json.dumps(meta, indent=2, default=str), encoding="utf-8")
         tmp.replace(path)
 
     def get(self, case_id: str) -> dict[str, Any]:
-        return json.loads((self.root / case_id / "case.json").read_text())
+        return json.loads((self.root / case_id / "case.json").read_text(encoding="utf-8"))
 
     def update(self, case_id: str, **fields: Any) -> None:
         with _lock:
@@ -40,18 +40,18 @@ class Cases:
         out = []
         for path in self.root.glob("*/case.json"):
             try:
-                out.append(json.loads(path.read_text()))
+                out.append(json.loads(path.read_text(encoding="utf-8")))
             except ValueError:
                 continue
         return sorted(out, key=lambda c: -c["created"])
 
     def emit(self, case_id: str, kind: str, agent: str, text: str) -> None:
         line = json.dumps({"t": time.time(), "kind": kind, "agent": agent, "text": text}, default=str)
-        with _lock, open(self.root / case_id / "events.jsonl", "a") as handle:
+        with _lock, open(self.root / case_id / "events.jsonl", "a", encoding="utf-8") as handle:
             handle.write(line + "\n")
 
     def events(self, case_id: str) -> list[dict[str, Any]]:
         path = self.root / case_id / "events.jsonl"
         if not path.exists():
             return []
-        return [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
+        return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]

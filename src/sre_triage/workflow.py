@@ -36,6 +36,7 @@ from .a2a_critic import CARD_PATH, parse_review
 from .callbacks import ActivityLog, Usage
 from .cases import Cases
 from .config import Settings, get_settings
+from .demo_sandbox import make_backends
 from .llm import make_model
 from .memory import APP, USER, Memory
 from .telemetry import Backends
@@ -57,7 +58,7 @@ class Triage:
     def __init__(self, settings: Settings | None = None, backends: Backends | None = None,
                  model_factory: Callable[[str | None], BaseLlm] | None = None, db_path: str | None = None):
         self.settings = settings or get_settings()
-        self.backends = backends or Backends(self.settings)
+        self.backends = backends or make_backends(self.settings)
         self.model_factory = model_factory or (lambda model: make_model(self.settings, model))
         self.cases = Cases(self.settings.data_dir)
         self.memory = Memory(self.settings.data_dir)

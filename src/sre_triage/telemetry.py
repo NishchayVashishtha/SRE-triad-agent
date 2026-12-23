@@ -240,19 +240,19 @@ class Docker:
 
 
 def read_flags(path: Path) -> dict[str, dict[str, Any]]:
-    data = json.loads(path.read_text())
+    data = json.loads(path.read_text(encoding="utf-8"))
     return {k: {"variant": f.get("defaultVariant"), "variants": sorted(f.get("variants", {}))}
             for k, f in data.get("flags", {}).items()}
 
 
 def write_flag(path: Path, flag: str, variant: str) -> str:
     """Set a flag's default variant; returns the previous one. Edits in place (flagd watches the file)."""
-    data = json.loads(path.read_text())
+    data = json.loads(path.read_text(encoding="utf-8"))
     entry = data["flags"].get(flag)
     if entry is None or variant not in entry.get("variants", {}):
         raise ValueError(f"unknown flag or variant: {flag}={variant}")
     previous, entry["defaultVariant"] = entry["defaultVariant"], variant
-    with open(path, "r+") as handle:
+    with open(path, "r+", encoding="utf-8") as handle:
         handle.write(json.dumps(data, indent=2) + "\n")
         handle.truncate()
     return previous
