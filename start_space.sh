@@ -2,6 +2,7 @@
 set -euo pipefail
 
 export SRE_DEMO_MODE="${SRE_DEMO_MODE:-1}"
+export SRE_MODEL="${SRE_MODEL:-gemini/gemini-3.5-flash-lite}"
 export SRE_DATA_DIR="${SRE_DATA_DIR:-/app/data}"
 export SRE_DEMO_DIR="${SRE_DEMO_DIR:-/app/data/otel-demo}"
 export SRE_CRITIC_A2A_URL="${SRE_CRITIC_A2A_URL:-http://127.0.0.1:8001}"

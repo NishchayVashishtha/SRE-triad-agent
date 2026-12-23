@@ -29,6 +29,7 @@ def _seed_eval(eval_path: Path, settings: Settings) -> list[dict]:
             "data_dir": tmp_dir,
             "verify_wait_seconds": 0,
             "demo_mode": True,
+            "critic_a2a_url": "",
         })
         backends = DemoBackends(tmp_dir)
         triage = Triage(eval_settings, backends=backends, model_factory=lambda _m: DemoScriptedLlm())

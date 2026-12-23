@@ -30,7 +30,7 @@ log = logging.getLogger(__name__)
 PROVIDER_KEYS = {"gemini": "GEMINI_API_KEY", "groq": "GROQ_API_KEY", "openrouter": "OPENROUTER_API_KEY",
                  "openai": "OPENAI_API_KEY", "anthropic": "ANTHROPIC_API_KEY"}
 SUGGESTED_MODELS = [
-    "gemini/gemini-3.5-flash", "gemini/gemini-flash-latest", "gemini/gemini-3.5-flash-lite",
+    "gemini/gemini-3.5-flash-lite", "gemini/gemini-3.5-flash", "gemini/gemini-flash-latest",
     "gemini/gemini-3.1-flash-lite", "groq/openai/gpt-oss-120b", "groq/qwen/qwen3.8-27b",
     "openrouter/nvidia/nemotron-3-super-120b-a12b:free",
 ]
